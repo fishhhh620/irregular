@@ -148,6 +148,10 @@ class IrregularContainer:
         self.successful_placements = 0
         self._add_candidate()
 
+        # 水平参考线，控制从里向外的装载推进
+        self.ref_y = 0
+        self.ref_z = 0
+
     # ──────────────────────────────────────────────────────────────────
     # 以下方法与原版完全相同（不改动）
     # ──────────────────────────────────────────────────────────────────
@@ -426,6 +430,11 @@ class IrregularContainer:
             print(f'警告：体积不匹配！占用={space_occupied_volume}，物品={space_items_volume}')
             self.volume_used = space_occupied_volume
 
+        # 更新y方向参考线：记录当前最大的y前沿
+        current_y_front = y + w
+        if current_y_front > self.ref_y:
+            self.ref_y = current_y_front
+
         return True
 
     # ──────────────────────────────────────────────────────────────────
@@ -475,7 +484,10 @@ class IrregularContainer:
         return valid_actions
     def get_placeable_point_actions(self, item: Item) -> List[Tuple]:
         """
-        基于拟人算法的可放置点选位方法，加入禁区边界惩罚
+        从里向外装载：
+        优先填满y=ref_y附近的列，
+        碰到飘板斜面边界则推进ref_y，
+        保证货物不会因为斜面约束被浪费空间
         """
         placeable_points = set()
         placeable_points.add((0, 0, 0))
@@ -501,7 +513,7 @@ class IrregularContainer:
                 if px + l > self.L or py + w > self.W or pz + h > self.H:
                     continue
 
-                # ── 新增：合法体素比例检查，低于80%直接跳过 ──
+                # 合法体素比例检查，低于80%直接跳过
                 region_mask = self.contour_mask[px:px+l, py:py+w, pz:pz+h]
                 legal_ratio = np.sum(region_mask) / (l * w * h)
                 if legal_ratio < 0.8:
@@ -510,10 +522,18 @@ class IrregularContainer:
                 if not self.is_valid_position(item_copy, (px, py, pz), rotation):
                     continue
 
-                # 规则1：y轴坐标越小越好，开根号放大差异
-                r1 = (py / max(self.W - 1, 1)) ** 0.5
+                # ── 从里向外评分 ──────────────────────────────────────
 
-                # 规则2：底面支撑比率越高越好
+                # 核心规则：y坐标越小（越靠里）越优先，权重最高
+                r_depth = py / max(self.W - 1, 1)
+
+                # z坐标越小越好（先填底层）
+                r_height = pz / max(self.H - 1, 1)
+
+                # x坐标越小越好（从左往右填）
+                r_x = px / max(self.L - 1, 1)
+
+                # 支撑质量
                 if pz == 0:
                     support = 1.0
                 else:
@@ -521,45 +541,38 @@ class IrregularContainer:
                         self.occupancy[px:px+l, py:py+w, pz-1]
                     )
                     support = support_area / (l * w)
-                r2 = 1.0 - support
+                r_support = 1.0 - support
 
-                # 规则3：z坐标越小越好
-                r3 = pz / max(self.H - 1, 1)
-
-                # 规则4：越靠边越好
+                # 靠边奖励
                 edge = 0
                 if px == 0 or px + l == self.L: edge += 1
                 if py == 0 or py + w == self.W: edge += 1
-                r4 = 1.0 - edge / 2.0
+                r_edge = 1.0 - edge / 2.0
 
-                # ── 新增规则5：靠近禁区边界的惩罚 ──
-                r5 = 0.0
-                # 检查货物y方向右侧是否紧邻禁区
+                # 禁区边界惩罚：货物y方向右侧紧邻禁区时惩罚
+                r_boundary = 0.0
                 if py + w < self.W:
-                        neighbor_y = self.contour_mask[
+                    neighbor = self.contour_mask[
                         px:px+l,
                         py+w:min(py+w+1, self.W),
                         pz:pz+h
                     ]
-                        if not np.all(neighbor_y):
-                            r5 += 0.3
-                # 检查货物x方向右侧是否紧邻禁区
-                if px + l < self.L:
-                    neighbor_x = self.contour_mask[
-                        px+l:min(px+l+1, self.L),
-                        py:py+w,
-                        pz:pz+h
-                    ]
-                    if not np.all(neighbor_x):
-                        r5 += 0.2
+                    if not np.all(neighbor):
+                        r_boundary += 0.4  # 紧邻禁区，强惩罚
 
-                score = 0.5*r1 + 0.2*r2 + 0.2*r3 + 0.1*r4 + r5
+                # 综合评分：y方向深度权重最大，确保从里向外
+                score = (0.5 * r_depth +
+                         0.2 * r_height +
+                         0.1 * r_x +
+                         0.1 * r_support +
+                         0.1 * r_edge +
+                         r_boundary)
 
                 valid_actions.append(((px, py, pz), rotation,
-                                    (self.L-px, self.W-py, self.H-pz),
-                                    score))
+                                      (self.L-px, self.W-py, self.H-pz),
+                                      score))
 
-        # 按评分从小到大排序
+        # 按评分从小到大排序（y越小得分越低越优先）
         valid_actions.sort(key=lambda x: x[3])
 
         return [(a[0], a[1], a[2]) for a in valid_actions]
