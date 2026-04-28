@@ -58,23 +58,31 @@ class SupervisedWorkerAgent(mp.Process):
         }
 
     def _encode_actions(self, valid_actions):
-        """有效动作 → 归一化特征张量 [N, 4]"""
+        """扩展到8维：位置3 + 旋转1 + 候选空间归一化尺寸3 + 空间利用率1"""
         L, W, H = CONTAINER_SIZE
         feats = []
-        for pos, rot in valid_actions:
+        for entry in valid_actions:
+            pos, rot = entry[0], entry[1]
             x, y, z = pos
-            feats.append([x / max(L - 1, 1),
-                          y / max(W - 1, 1),
-                          z / max(H - 1, 1),
-                          rot / 5.0])
+            # 如果有第三个元素就用，否则填0
+            bx, by, bz = entry[2] if len(entry) > 2 else (1, 1, 1)
+            feats.append([
+                x / max(L - 1, 1),
+                y / max(W - 1, 1),
+                z / max(H - 1, 1),
+                rot / 5.0,
+                bx / L,   # 候选空间长度
+                by / W,   # 候选空间宽度
+                bz / H,   # 候选空间高度
+                (bx * by * bz) / (L * W * H),  # 候选空间体积率
+            ])
         return torch.FloatTensor(feats)
-
     def _find_expert_action_idx(self, valid_actions, expert_pos):
-        """在 valid_actions 中找到与专家位置（x,y,z）最近的动作索引。"""
         if not valid_actions or expert_pos is None:
             return -1
         best_idx, min_dist = 0, float('inf')
-        for i, (pos, _) in enumerate(valid_actions):
+        for i, entry in enumerate(valid_actions):
+            pos = entry[0]   # 改动：不再直接解包，取第0个元素
             dist = sum((a - b) ** 2 for a, b in zip(pos, expert_pos))
             if dist < min_dist:
                 min_dist = dist
@@ -237,11 +245,23 @@ class SupervisedWorkerAgent(mp.Process):
 
                     action, log_prob, entropy = self._select_action(s_tensor, valid_actions)
 
-                    # 专家位置索引（无标签时为 -1）
-                    expert_idx = (self._find_expert_action_idx(valid_actions, optimal_pos)
-                                  if is_supervised else -1)
+                    # 专家位置索引
+                    if is_supervised:
+                        expert_idx = self._find_expert_action_idx(valid_actions, optimal_pos)
+                    else:
+                        # 无标签时用启发式提供引导
+                        heuristic_action = env.get_heuristic_action(valid_actions)
+                        heuristic_idx = self._find_expert_action_idx(
+                            valid_actions, heuristic_action[0]
+                        ) if heuristic_action else -1
+                        # 30%概率跟随启发式，70%纯RL探索
+                        if random.random() < 0.3 and heuristic_idx >= 0:
+                            expert_idx = heuristic_idx
+                        else:
+                            expert_idx = -1
 
-                    next_state, reward, _ = env.step(action)
+                    step_action = (action[0], action[1])
+                    next_state, reward, _ = env.step(step_action)
                     ep_r += reward
 
                     buf_s.append(state);   buf_a.append(action);   buf_r.append(reward)

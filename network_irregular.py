@@ -73,7 +73,7 @@ class IrregularA3CNet(nn.Module):
 
         # Actor/Critic 头（与原版完全相同）
         self.action_encoder = nn.Sequential(
-            nn.Linear(4, 32), nn.ReLU()
+            nn.Linear(8, 32), nn.ReLU()
         )
         self.actor_head = nn.Sequential(
             nn.Linear(160, 64), nn.ReLU(), nn.Linear(64, 1)

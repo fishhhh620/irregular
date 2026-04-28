@@ -98,13 +98,13 @@ CONTAINER_TYPE_ID = _cfg['type_id']
 # A3C 超参数（与原文件一致）
 # ======================================================================
 GAMMA              = 0.995
-ENTROPY_COEF       = 0.01   # 从0.1降低：减少随机性，让策略更专注于利用率优化
+ENTROPY_COEF       = 0.03   # 从0.1降低：减少随机性，让策略更专注于利用率优化
 VALUE_LOSS_COEF    = 0.8    # 从0.8降低：降低Critic对梯度的占比，使Actor更主导
 MAX_GRAD_NORM      = 20
 NUM_PROCESSES      = 4
 LEARNING_RATE      = 0.0001  # 从0.0005降低：配合更大的奖励尺度，避免梯度爆炸
-UPDATE_GLOBAL_ITER = 5
-MAX_EPISODES       = 5
+UPDATE_GLOBAL_ITER = 10
+MAX_EPISODES       = 8000
 
 # ======================================================================
 # 模型保存路径（按集装器类型自动分目录）
@@ -116,7 +116,7 @@ SAVE_MODEL_PATH = os.path.join(SAVE_DIR, 'model.pth')
 # Excel 数据读取配置（不规则集装器训练数据）
 # ======================================================================
 EXCEL_FILE = f'数据_{CONTAINER_TYPE}_irregular.xlsx'
-DATA_SCALE = 4000
+DATA_SCALE = 1000
 
 # ======================================================================
 # 预见窗口设置（与原文件一致）

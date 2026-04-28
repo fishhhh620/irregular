@@ -17,30 +17,22 @@ class RewardCalculator:
 
         reward = 0.0
 
-        # 1. 体积利用率增量奖励 (核心奖励，权重提升)
         current_utilization = container.volume_used / container.valid_volume
-
         utilization_improvement = current_utilization - self.prev_utilization
-        reward += 100.0 * utilization_improvement
+        reward += 500.0 * utilization_improvement
         self.prev_utilization = current_utilization
 
-        # 2. 紧密性奖励 (权重降低，避免分散优化目标)
         compactness_score = self._calculate_compactness(container, item)
-        reward += 1.0 * compactness_score
+        reward += 8.0 * compactness_score      # 大幅提升，引导紧密堆叠
 
-        support_ratio = self._calculate_support_ratio(container, item)
-        if support_ratio < 0.5:
-            reward -= 2.0  # 悬空面积超过一半，给予惩罚
-        else:
-            reward += 1.0 * support_ratio  # 支撑越好越加分
+        support_ratio = self._calculate_stability_bonus(container, item)
+        reward += 1.0 * support_ratio
 
-        # 4. 边缘利用奖励 (权重降低)
         edge_bonus = self._calculate_edge_bonus(container, item)
-        reward += 0.5 * edge_bonus
+        reward += 3.0 * edge_bonus             # 提升，引导贴边放置
 
-        # 5. 稳定性奖励 (权重降低)
-        stability_bonus = self._calculate_stability_bonus(container, item)
-        reward += 0.5 * stability_bonus
+        height_penalty = item.position[2] / container.H
+        reward -= 3.0 * height_penalty         # 新增，引导从底部堆起
 
         return reward
 

@@ -224,7 +224,7 @@ def _run_eval_episode(model_path, excel_data, episode_id):
             scores = net.score_actions(fused, action_feats)
 
         best_idx = scores.argmax().item()
-        env.step(valid_actions[best_idx])
+        env.step((best_action[0], best_action[1]))
 
     return env.container
 

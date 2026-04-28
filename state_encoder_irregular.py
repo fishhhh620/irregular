@@ -53,7 +53,10 @@ class IrregularStateEncoder:
         }
 
     def _encode_occupancy_multiscale(self, container: IrregularContainer):
-        occupancy     = container.occupancy.astype(np.float32)
+        # 只在合法区域内编码：禁区体素视为"永久占用"，
+        # 这样网络能感知到哪些区域根本不可用
+        occupancy = container.occupancy.astype(np.float32)
+        occupancy[~container.contour_mask] = 1.0   # 禁区标记为占用
         quarter_scale = self._downsample_3d(occupancy, 2)
         return {'quarter': quarter_scale}
 
@@ -158,10 +161,10 @@ class IrregularStateEncoder:
         for x in range(self.L):
             for y in range(self.W):
                 column = container.occupancy[x, y, :]
-                if np.any(column):
-                    height_map[x, y] = np.max(np.where(column)[0]) + 1
-                else:
-                    height_map[x, y] = 0
+                mask_col = container.contour_mask[x, y, :]
+                valid = column & mask_col   # 只看合法区域内的占用
+                if np.any(valid):
+                    height_map[x, y] = np.max(np.where(valid)[0]) + 1
         return height_map / self.H
 
     def _encode_lookahead_items(self, lookahead_items: List[Item]):
