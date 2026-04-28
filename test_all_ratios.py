@@ -80,7 +80,7 @@ def _run_episode(net, excel_data, episode_id):
         }
 
         feats = []
-        for pos, rot in valid_actions:
+        for pos, rot, *_ in valid_actions:
             x, y, z = pos
             feats.append([x / max(L - 1, 1),
                           y / max(W - 1, 1),
@@ -93,7 +93,7 @@ def _run_episode(net, excel_data, episode_id):
             scores = net.score_actions(fused, action_feats)
 
         best_action = valid_actions[scores.argmax().item()]
-        env.step(best_action)
+        env.step((best_action[0], best_action[1]))
         if env.current_item is None:
             placed += 1
 
