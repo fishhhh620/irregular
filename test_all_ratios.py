@@ -80,12 +80,20 @@ def _run_episode(net, excel_data, episode_id):
         }
 
         feats = []
-        for pos, rot, *_ in valid_actions:
-            x, y, z = pos
-            feats.append([x / max(L - 1, 1),
-                          y / max(W - 1, 1),
-                          z / max(H - 1, 1),
-                          rot / 5.0])
+        for entry in valid_actions:
+            pos, rot = entry[0], entry[1]
+            x, y, z  = pos
+            bx, by, bz = entry[2] if len(entry) > 2 else (1, 1, 1)
+            feats.append([
+                x  / max(L - 1, 1),
+                y  / max(W - 1, 1),
+                z  / max(H - 1, 1),
+                rot / 5.0,
+                bx / L,
+                by / W,
+                bz / H,
+                (bx * by * bz) / (L * W * H),
+            ])
         action_feats = torch.FloatTensor(feats)
 
         with torch.no_grad():
