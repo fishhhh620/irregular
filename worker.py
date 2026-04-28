@@ -63,7 +63,8 @@ class SupervisedWorkerAgent(mp.Process):
         """有效动作 → 归一化特征张量 [N, 4]"""
         L, W, H = CONTAINER_SIZE
         feats = []
-        for pos, rot in valid_actions:
+        for action in valid_actions:
+            pos, rot = action[0], action[1]   # 忽略第三元素 box_dims
             x, y, z = pos
             feats.append([x / max(L - 1, 1),
                           y / max(W - 1, 1),
@@ -76,7 +77,8 @@ class SupervisedWorkerAgent(mp.Process):
         if not valid_actions or expert_pos is None:
             return -1
         best_idx, min_dist = 0, float('inf')
-        for i, (pos, _) in enumerate(valid_actions):
+        for i, action in enumerate(valid_actions):
+            pos = action[0]
             dist = sum((a - b) ** 2 for a, b in zip(pos, expert_pos))
             if dist < min_dist:
                 min_dist = dist
@@ -92,7 +94,9 @@ class SupervisedWorkerAgent(mp.Process):
         probs        = F.softmax(scores, dim=0)
         m            = Categorical(probs)
         action_idx   = m.sample().item()
-        return valid_actions[action_idx], m.log_prob(torch.tensor(action_idx)), m.entropy()
+        # 只返回 (pos, rot)，step() 按两元组解包
+        pos, rot = valid_actions[action_idx][0], valid_actions[action_idx][1]
+        return (pos, rot), m.log_prob(torch.tensor(action_idx)), m.entropy()
 
     # ------------------------------------------------------------------ #
     #  网络更新                                                             #
