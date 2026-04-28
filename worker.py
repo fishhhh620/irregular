@@ -17,6 +17,8 @@ from network_irregular import IrregularA3CNet as ImprovedA3CNet
 from environment_irregular import IrregularBinPackingEnv as SupervisedBinPackingEnv
 from data_loader import extract_episode_data_corrected, OnlineItemIterator
 from model_saver import ModelSaver
+from two_phase_loading import StandardContainer
+from item_and_container_irregular import Item
 
 
 class SupervisedWorkerAgent(mp.Process):
@@ -199,6 +201,34 @@ class SupervisedWorkerAgent(mp.Process):
                 if not is_supervised:
                     optimal_placements = []
                     action_targets     = []
+
+                # ── 两阶段贪心：用第一阶段结果替换专家位置 ───────────────────
+                if items_data:
+                    std = StandardContainer(
+                        CONTAINER_SIZE[0], CONTAINER_SIZE[1], CONTAINER_SIZE[2],
+                        support_threshold=0.3
+                    )
+                    order = sorted(enumerate(items_data),
+                                   key=lambda x: x[1][0] * x[1][1] * x[1][2],
+                                   reverse=True)
+                    greedy_positions = [None] * len(items_data)
+                    for idx, dims in order:
+                        item = Item(*dims)
+                        actions = std.get_placeable_actions(item)
+                        if not actions:
+                            continue
+                        pos, rot = actions[0]
+                        if std.place(item, pos, rot):
+                            greedy_positions[idx] = pos
+
+                    # 贪心位置优先；greedy 无法放置时回退到原专家位置（或 None）
+                    fallback = optimal_placements if optimal_placements else [None] * len(items_data)
+                    optimal_placements = [
+                        g if g is not None else o
+                        for g, o in zip(greedy_positions, fallback)
+                    ]
+                    is_supervised = True
+                # ─────────────────────────────────────────────────────────────
 
                 if not items_data:
                     episode_cycle += 1
